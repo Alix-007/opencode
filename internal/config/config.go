@@ -868,6 +868,21 @@ func Get() *Config {
 	return cfg
 }
 
+// HasConfiguredProvider reports whether at least one provider can be used immediately.
+func HasConfiguredProvider() bool {
+	if cfg == nil {
+		return false
+	}
+
+	for _, provider := range cfg.Providers {
+		if !provider.Disabled && strings.TrimSpace(provider.APIKey) != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
 // WorkingDirectory returns the current working directory from the configuration.
 func WorkingDirectory() string {
 	if cfg == nil {

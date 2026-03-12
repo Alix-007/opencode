@@ -126,6 +126,9 @@ func (m *modelDialogCmp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.switchProvider(1)
 			}
 		case key.Matches(msg, modelKeys.Enter):
+			if len(m.models) == 0 {
+				return m, util.ReportWarn("Configure a provider before selecting a model")
+			}
 			util.ReportInfo(fmt.Sprintf("selected model: %s", m.models[m.selectedIdx].Name))
 			return m, util.CmdHandler(ModelSelectedMsg{Model: m.models[m.selectedIdx]})
 		case key.Matches(msg, modelKeys.Escape):
@@ -141,6 +144,10 @@ func (m *modelDialogCmp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // moveSelectionUp moves the selection up or wraps to bottom
 func (m *modelDialogCmp) moveSelectionUp() {
+	if len(m.models) == 0 {
+		return
+	}
+
 	if m.selectedIdx > 0 {
 		m.selectedIdx--
 	} else {
@@ -156,6 +163,10 @@ func (m *modelDialogCmp) moveSelectionUp() {
 
 // moveSelectionDown moves the selection down or wraps to top
 func (m *modelDialogCmp) moveSelectionDown() {
+	if len(m.models) == 0 {
+		return
+	}
+
 	if m.selectedIdx < len(m.models)-1 {
 		m.selectedIdx++
 	} else {
@@ -170,6 +181,10 @@ func (m *modelDialogCmp) moveSelectionDown() {
 }
 
 func (m *modelDialogCmp) switchProvider(offset int) {
+	if len(m.availableProviders) == 0 {
+		return
+	}
+
 	newOffset := m.hScrollOffset + offset
 
 	// Ensure we stay within bounds
@@ -188,6 +203,32 @@ func (m *modelDialogCmp) switchProvider(offset int) {
 func (m *modelDialogCmp) View() string {
 	t := theme.CurrentTheme()
 	baseStyle := styles.BaseStyle()
+	if len(m.availableProviders) == 0 {
+		content := lipgloss.JoinVertical(
+			lipgloss.Left,
+			baseStyle.
+				Foreground(t.Primary()).
+				Bold(true).
+				Width(maxDialogWidth).
+				Padding(0, 0, 1).
+				Render("Configure a Provider"),
+			baseStyle.
+				Width(maxDialogWidth).
+				Render("No LLM provider is configured yet."),
+			baseStyle.
+				Foreground(t.TextMuted()).
+				Width(maxDialogWidth).
+				Padding(1, 0, 0).
+				Render("Add a provider API key or GITHUB_TOKEN, then restart OpenCode."),
+		)
+
+		return baseStyle.Padding(1, 2).
+			Border(lipgloss.RoundedBorder()).
+			BorderBackground(t.Background()).
+			BorderForeground(t.TextMuted()).
+			Width(lipgloss.Width(content) + 4).
+			Render(content)
+	}
 
 	// Capitalize first letter of provider name
 	providerName := strings.ToUpper(string(m.provider)[:1]) + string(m.provider[1:])
@@ -202,13 +243,23 @@ func (m *modelDialogCmp) View() string {
 	endIdx := min(m.scrollOffset+numVisibleModels, len(m.models))
 	modelItems := make([]string, 0, endIdx-m.scrollOffset)
 
-	for i := m.scrollOffset; i < endIdx; i++ {
-		itemStyle := baseStyle.Width(maxDialogWidth)
-		if i == m.selectedIdx {
-			itemStyle = itemStyle.Background(t.Primary()).
-				Foreground(t.Background()).Bold(true)
+	if len(m.models) == 0 {
+		modelItems = append(
+			modelItems,
+			baseStyle.
+				Foreground(t.TextMuted()).
+				Width(maxDialogWidth).
+				Render("No models available for this provider."),
+		)
+	} else {
+		for i := m.scrollOffset; i < endIdx; i++ {
+			itemStyle := baseStyle.Width(maxDialogWidth)
+			if i == m.selectedIdx {
+				itemStyle = itemStyle.Background(t.Primary()).
+					Foreground(t.Background()).Bold(true)
+			}
+			modelItems = append(modelItems, itemStyle.Render(m.models[i].Name))
 		}
-		modelItems = append(modelItems, itemStyle.Render(m.models[i].Name))
 	}
 
 	scrollIndicator := m.getScrollIndicators(maxDialogWidth)
@@ -272,10 +323,23 @@ func (m *modelDialogCmp) setupModels() {
 	cfg := config.Get()
 	modelInfo := GetSelectedModel(cfg)
 	m.availableProviders = getEnabledProviders(cfg)
-	m.hScrollPossible = len(m.availableProviders) > 1
+	if len(m.availableProviders) == 0 {
+		m.models = nil
+		m.provider = ""
+		m.selectedIdx = 0
+		m.scrollOffset = 0
+		m.hScrollOffset = 0
+		m.hScrollPossible = false
+		return
+	}
 
+	m.hScrollPossible = len(m.availableProviders) > 1
 	m.provider = modelInfo.Provider
 	m.hScrollOffset = findProviderIndex(m.availableProviders, m.provider)
+	if m.hScrollOffset == -1 {
+		m.hScrollOffset = 0
+		m.provider = m.availableProviders[0]
+	}
 
 	m.setupModelsForProvider(m.provider)
 }

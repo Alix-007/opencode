@@ -73,7 +73,13 @@ func New(ctx context.Context, conn *sql.DB) (*App, error) {
 		),
 	)
 	if err != nil {
-		logging.Error("Failed to create coder agent", err)
+		if !config.HasConfiguredProvider() {
+			logging.WarnPersist("No LLM provider is configured. OpenCode can still start, but sending messages is disabled until you configure a provider and restart.")
+			app.CoderAgent = agent.NewUnconfiguredAgent(err)
+			return app, nil
+		}
+
+		logging.Error("Failed to create coder agent", "error", err)
 		return nil, err
 	}
 
@@ -99,6 +105,10 @@ func (app *App) initTheme() {
 // RunNonInteractive handles the execution flow when a prompt is provided via CLI flag.
 func (a *App) RunNonInteractive(ctx context.Context, prompt string, outputFormat string, quiet bool) error {
 	logging.Info("Running in non-interactive mode")
+
+	if !config.HasConfiguredProvider() {
+		return agent.ProviderConfigError(nil)
+	}
 
 	// Start spinner if not in quiet mode
 	var spinner *format.Spinner

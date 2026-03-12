@@ -118,14 +118,15 @@ func formatTokensAndCost(tokens, contextWindow int64, cost float64) string {
 
 func (m statusCmp) View() string {
 	t := theme.CurrentTheme()
-	modelID := config.Get().Agents[config.AgentCoder].Model
-	model := models.SupportedModels[modelID]
+	cfg := config.Get()
+	coder, hasCoder := cfg.Agents[config.AgentCoder]
+	model, hasModel := models.SupportedModels[coder.Model]
 
 	// Initialize the help widget
 	status := getHelpWidget()
 
 	tokenInfoWidth := 0
-	if m.session.ID != "" {
+	if m.session.ID != "" && hasCoder && hasModel && model.ContextWindow > 0 {
 		totalTokens := m.session.PromptTokens + m.session.CompletionTokens
 		tokens := formatTokensAndCost(totalTokens, model.ContextWindow, m.session.Cost)
 		tokensStyle := styles.Padded().
